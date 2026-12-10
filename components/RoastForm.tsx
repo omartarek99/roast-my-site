@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Flame } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { t } from "@/lib/i18n/messages";
+import { TONES, type Lang, type Tone } from "@/lib/roast/schema";
+import { parseEvents, type RoastEvent } from "@/lib/sse";
+import { Terminal, type TerminalLine } from "./Terminal";
+
+const STILL_COOKING_MS = 30_000;
+const FLAVOR_EVERY_MS = 2_800;
+
+export function RoastForm({ lang }: { lang: Lang }) {
+  const m = t(lang);
+  const router = useRouter();
+  const [url, setUrl] = useState("");
+  const [tone, setTone] = useState<Tone>("spicy");
+  const [phase, setPhase] = useState<"idle" | "running" | "error" | "done">("idle");
+  const [lines, setLines] = useState<TerminalLine[]>([]);
+  const [stillCooking, setStillCooking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const timers = useRef<number[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const counter = useRef(0);
+
+  const push = (text: string, kind: TerminalLine["kind"]) =>
+    setLines((prev) => [...prev, { id: `l${counter.current++}`, text, kind }]);
+
+  const clearTimers = () => {
+    timers.current.forEach((id) => window.clearInterval(id));
+    timers.current = [];
+  };
+  useEffect(() => clearTimers, []);
+
+  function handleEvent(e: RoastEvent, flavorState: { psiRunning: boolean }) {
+    if (e.type === "step") {
+      if (e.step === "psi") flavorState.psiRunning = e.status === "start";
+      const text = m.terminal.steps[`${e.step}:${e.status}` as keyof typeof m.terminal.steps];
+      if (!text) return;
+      push(text, e.status === "done" ? "done" : e.status === "failed" ? "warn" : "step");
+    } else if (e.type === "done") {
+      clearTimers();
+      setPhase("done");
+      push(m.terminal.redirecting, "step");
+      router.push(`/r/${encodeURIComponent(e.id)}`);
+    } else if (e.type === "error") {
+      fail(e.code);
+    }
+  }
+
+  function fail(code: string) {
+    clearTimers();
+    const msg = m.errors[code] ?? m.errors.internal;
+    setError(msg);
+    push(msg, "error");
+    setPhase("error");
+  }
+
+  async function onSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    if (phase === "running") return;
+    const value = url.trim();
+    if (!value) {
+      setError(m.errors.bad_request);
+      inputRef.current?.focus();
+      return;
+    }
+    clearTimers();
+    setError(null);
+    setStillCooking(false);
+    setPhase("running");
+    counter.current = 0;
+    setLines([{ id: "cmd", text: m.terminal.command(value, tone), kind: "command" }]);
+
+    const flavorState = { psiRunning: false };
+    let flavorIndex = 0;
+    timers.current.push(
+      window.setInterval(() => {
+        if (flavorState.psiRunning && flavorIndex < m.terminal.flavor.length) push(m.terminal.flavor[flavorIndex++], "flavor");
+      }, FLAVOR_EVERY_MS),
+      window.setTimeout(() => setStillCooking(true), STILL_COOKING_MS),
+    );
+
+    try {
+      const res = await fetch("/api/roast", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: value, lang, tone }),
+      });
+      if (!res.ok || !res.body) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        return fail(body.error ?? "internal");
+      }
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      let finished = false;
+      for (;;) {
+        const { value: chunk, done } = await reader.read();
+        if (done) break;
+        buffer += chunk;
+        const { events, rest } = parseEvents(buffer);
+        buffer = rest;
+        for (const e of events) {
+          if (e.type !== "step") finished = true;
+          handleEvent(e, flavorState);
+        }
+      }
+      if (!finished) fail("network");
+    } catch {
+      fail("network");
+    }
+  }
+
+  const running = phase === "running" || phase === "done";
+
+  return (
+    <div className="space-y-6">
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <div>
+          <label htmlFor="roast-url" className="mb-2 block text-sm text-muted">
+            {m.form.urlLabel}
+          </label>
+          <div dir="ltr" className="flex items-stretch border border-line bg-ink-2 focus-within:border-amber">
+            <span aria-hidden className="glow-amber select-none px-3 py-3 text-lg sm:text-xl">
+              https://
+            </span>
+            <input
+              ref={inputRef}
+              id="roast-url"
+              name="url"
+              type="text"
+              inputMode="url"
+              autoComplete="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              maxLength={2048}
+              placeholder={m.form.urlPlaceholder}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={running}
+              aria-invalid={error !== null && phase !== "error" ? true : undefined}
+              aria-describedby="roast-lang-note"
+              className="min-w-0 flex-1 bg-transparent py-3 pe-3 text-lg text-text placeholder:text-muted/70 focus:outline-none sm:text-xl"
+            />
+          </div>
+        </div>
+
+        <fieldset disabled={running}>
+          <legend className="mb-2 text-sm text-muted">{m.form.toneLegend}</legend>
+          <div className="flex flex-wrap gap-2">
+            {TONES.map((value, i) => (
+              <label
+                key={value}
+                className="flex cursor-pointer items-center gap-2 border border-line px-3 py-2 has-checked:border-amber has-checked:bg-amber/10 has-focus-visible:outline-2 has-focus-visible:outline-amber"
+              >
+                <input
+                  type="radio"
+                  name="tone"
+                  value={value}
+                  checked={tone === value}
+                  onChange={() => setTone(value)}
+                  className="sr-only"
+                />
+                <span className="flex" aria-hidden>
+                  {Array.from({ length: i + 1 }, (_, k) => (
+                    <Flame key={k} className="size-4 text-amber" />
+                  ))}
+                </span>
+                <span className="font-bold">{m.form.tones[value].name}</span>
+                <span className="text-sm text-muted">{m.form.tones[value].hint}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <button
+            type="submit"
+            disabled={running}
+            className="flex items-center gap-2 bg-amber px-6 py-3 text-lg font-bold text-ink shadow-[0_0_24px_rgb(255_176_0/0.45)] hover:bg-[#ffc43d] disabled:cursor-wait disabled:opacity-70"
+          >
+            <Flame aria-hidden className="size-5" />
+            {running ? m.form.submitting : m.form.submit}
+          </button>
+          <p id="roast-lang-note" className="text-sm text-muted">
+            {m.form.langNote}
+          </p>
+        </div>
+        {error && phase !== "error" && (
+          <p role="alert" className="text-amber">
+            {error}
+          </p>
+        )}
+      </form>
+
+      {lines.length > 0 && (
+        <div className="space-y-3">
+          <Terminal label={m.terminal.label} lines={lines} cursor={phase === "running"} />
+          {stillCooking && phase === "running" && <p className="text-muted" role="status">{m.terminal.stillCooking}</p>}
+          {phase === "error" && (
+            <button
+              type="button"
+              onClick={() => {
+                setPhase("idle");
+                setLines([]);
+                setError(null);
+                inputRef.current?.focus();
+              }}
+              className="border border-amber px-4 py-2 text-amber hover:bg-amber/10"
+            >
+              {m.terminal.tryAgain}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

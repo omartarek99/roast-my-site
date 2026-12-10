@@ -144,3 +144,35 @@ describe("analyzeHtml: edge cases", () => {
     expect(run('<a href="/about">x</a>').byId["html.arabic"].status).toBe("fail");
   });
 });
+
+describe("Arabic evidence templates", async () => {
+  const { HAS_AR_TEMPLATE, evidenceText } = await import("@/lib/i18n/evidence");
+  const { psiFindings, mapPsiResponse } = await import("@/lib/psi");
+
+  it("cover every finding id the checks and PSI can produce", () => {
+    const html = [fixture("bad-site.html"), fixture("good-site.html"), fixture("arabic-no-rtl.html")]
+      .flatMap((h) => run(h).findings.map((f) => f.id));
+    const psi = psiFindings(
+      mapPsiResponse({
+        lighthouseResult: {
+          categories: { performance: { score: 0.5 }, accessibility: { score: 0.5 }, "best-practices": { score: 0.5 }, seo: { score: 0.5 } },
+          audits: {
+            "largest-contentful-paint": { numericValue: 1 },
+            "cumulative-layout-shift": { numericValue: 1 },
+            "total-blocking-time": { numericValue: 1 },
+            "total-byte-weight": { numericValue: 1 },
+          },
+        },
+        loadingExperience: { metrics: { INTERACTION_TO_NEXT_PAINT: { percentile: 300 } } },
+      }),
+    ).map((f) => f.id);
+    const missing = [...new Set([...html, ...psi])].filter((id) => !HAS_AR_TEMPLATE(id));
+    expect(missing).toEqual([]);
+  });
+
+  it("renders Arabic from params", () => {
+    const f = run(fixture("bad-site.html")).byId["html.copyright"];
+    expect(evidenceText(f, "ar")).toBe("الفوتر ما زال يقول © 2019، متأخر 7 سنوات.");
+    expect(evidenceText(f, "en")).toBe(f.detail);
+  });
+});

@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Retro-futuristic terminal on Vizo navy-black. Phosphor amber = heat, phosphor green = pass. */
+@theme {
+  --color-ink: #191a23;
+  --color-ink-2: #20212c;
+  --color-ink-3: #2a2b38;
+  --color-line: #3a3b4a;
+  --color-text: #ece7da;
+  --color-muted: #a3a1ae;
+  --color-amber: #ffb000;
+  --color-green: #00ff41;
+  --color-hot: #ff5a1f;
+  --color-inferno: #ff2d2d;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-mono: var(--font-plex-mono), var(--font-plex-arabic), ui-monospace, monospace;
+  --font-arabic: var(--font-plex-arabic), var(--font-plex-mono), sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --animate-blink: blink 1.06s steps(1) infinite;
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
   }
 }
 
+html {
+  background: var(--color-ink);
+  color: var(--color-text);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-mono);
+  line-height: 1.6;
+  min-height: 100dvh;
+}
+
+/* Arabic text: Plex Sans Arabic first, it reads far better than a mono fallback. */
+[lang="ar"] body,
+body [lang="ar"] {
+  font-family: var(--font-arabic);
+  line-height: 1.8;
+}
+/* Inside Arabic pages, LTR islands (URLs, the terminal) stay mono. */
+[lang="ar"] [dir="ltr"] {
+  font-family: var(--font-mono);
+}
+
+/* CRT scanlines: a fixed overlay above everything, never blocking input. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0) 0, rgb(0 0 0 / 0) 2px, rgb(0 0 0 / 0.16) 3px);
+}
+
+.glow-amber {
+  color: var(--color-amber);
+  text-shadow: 0 0 6px rgb(255 176 0 / 0.55), 0 0 22px rgb(255 176 0 / 0.25);
+}
+.glow-green {
+  color: var(--color-green);
+  text-shadow: 0 0 6px rgb(0 255 65 / 0.5);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--color-amber);
+  color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  body::after {
+    display: none;
+  }
+  .glow-amber,
+  .glow-green {
+    text-shadow: none;
+  }
 }
