@@ -6,7 +6,7 @@
  */
 import { Resend } from "resend";
 import { t } from "./i18n/messages";
-import { SITE_URL, vizoWhatsAppUrl } from "./site";
+import { absoluteUrl, vizoWhatsAppUrl } from "./site";
 import type { LeadInput, StoredRoast } from "./store";
 
 export type SendStatus = "sent" | "skipped" | "failed";
@@ -25,7 +25,7 @@ export interface EmailMessage {
 }
 
 export function leadAlertEmail(lead: LeadInput & { id: string }, roast: StoredRoast, to: string): EmailMessage {
-  const link = `${SITE_URL}/r/${roast.id}`;
+  const link = absoluteUrl(`/r/${roast.id}`);
   const rows: [string, string][] = [
     ["Website", roast.url],
     ["Score", `${roast.score}/100`],
@@ -40,7 +40,7 @@ export function leadAlertEmail(lead: LeadInput & { id: string }, roast: StoredRo
 <table style="font-family:sans-serif;border-collapse:collapse">${rows
     .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666">${escapeHtml(k)}</td><td style="padding:4px 0"><b>${escapeHtml(v)}</b></td></tr>`)
     .join("")}</table>
-<p style="font-family:sans-serif"><a href="${escapeHtml(`${SITE_URL}/admin`)}">Open admin</a></p>`;
+<p style="font-family:sans-serif"><a href="${escapeHtml(absoluteUrl("/admin"))}">Open admin</a></p>`;
   return {
     to,
     subject: `${lead.contactOptIn ? "New lead" : "New unlock (no contact)"}: ${roast.domain} (${roast.score}/100)`,
@@ -54,7 +54,7 @@ export function leadAlertEmail(lead: LeadInput & { id: string }, roast: StoredRo
 export function fixPlanEmail(lead: LeadInput & { id: string; email: string }, roast: StoredRoast): EmailMessage {
   const m = t(roast.lang);
   const dir = roast.lang === "ar" ? "rtl" : "ltr";
-  const link = `${SITE_URL}/r/${roast.id}`;
+  const link = absoluteUrl(`/r/${roast.id}`);
   const wa = vizoWhatsAppUrl(roast.lang, roast.url, roast.score);
   const fixesHtml = roast.roast.fixes
     .map(

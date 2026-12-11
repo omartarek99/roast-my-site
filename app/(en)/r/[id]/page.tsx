@@ -16,7 +16,7 @@ import { t } from "@/lib/i18n/messages";
 import { loadRoast } from "@/lib/roasts";
 import { heatLevel } from "@/lib/scoring";
 import { screenshotExpired } from "@/lib/blob-shots";
-import { SITE_URL, VIZO, vizoWhatsAppUrl } from "@/lib/site";
+import { VIZO, absoluteUrl, vizoWhatsAppUrl, withBase } from "@/lib/site";
 import { unlockFixes } from "./actions";
 
 const FREE_FIXES = 3;
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const m = t(r.lang);
   const title = `${r.domain}: ${r.score}/100. ${r.roast.headline}`;
   return {
-    metadataBase: new URL(SITE_URL),
+    metadataBase: new URL(absoluteUrl("")),
     title: `${title} | ${m.brand}`,
     description: m.result.shareText(r.domain, r.score),
     // Results are shareable but not search content.
@@ -51,7 +51,7 @@ export default async function ResultPage({ params }: Props) {
   if (!r) notFound();
   const m = t(r.lang);
   const byId = new Map(r.findings.map((f) => [f.id, f]));
-  const shareUrl = `${SITE_URL}/r/${r.id}`;
+  const shareUrl = absoluteUrl(`/r/${r.id}`);
   await connection(); // per-request render: unlock cookie and screenshot expiry
   const unlocked = isUnlocked(r.id, (await cookies()).get(UNLOCK_COOKIE)?.value);
   const shownFixes = unlocked ? r.roast.fixes : r.roast.fixes.slice(0, FREE_FIXES);
@@ -97,7 +97,7 @@ export default async function ResultPage({ params }: Props) {
             {r.hasScreenshot && !shotExpired ? (
               // eslint-disable-next-line @next/next/no-img-element -- stored JPEG served as-is; next/image adds nothing here
               <img
-                src={`/r/${r.id}/screenshot`}
+                src={withBase(`/r/${r.id}/screenshot`)}
                 alt={m.result.screenshotAlt(r.domain)}
                 width={412}
                 height={823}
@@ -140,7 +140,7 @@ export default async function ResultPage({ params }: Props) {
             {shownFixes.map((fix, i) => {
               const area = byId.get(fix.findingIds[0])?.area;
               return (
-                <li key={i} className="border border-line bg-ink-2 p-5">
+                <li key={i} data-fix className="border border-line bg-ink-2 p-5">
                   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                     <span className={fix.priority === "high" ? "font-bold text-amber" : "text-muted"}>{m.result.priority[fix.priority]}</span>
                     {area && (
@@ -202,7 +202,7 @@ export default async function ResultPage({ params }: Props) {
           <ShareBar
             url={shareUrl}
             text={m.result.shareText(r.domain, r.score)}
-            cardUrl={`/r/${r.id}/card`}
+            cardUrl={withBase(`/r/${r.id}/card`)}
             cardFilename={`roast-${r.domain}.png`}
             labels={{
               title: m.result.shareTitle,

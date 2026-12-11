@@ -44,3 +44,8 @@ next-env.d.ts
 
 # local dev data (roasts, screenshots)
 /.data/
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/

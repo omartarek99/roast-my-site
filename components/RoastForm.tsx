@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Flame } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { t } from "@/lib/i18n/messages";
+import { withBase } from "@/lib/site";
 import { TONES, type Lang, type Tone } from "@/lib/roast/schema";
 import { parseEvents, type RoastEvent } from "@/lib/sse";
 import { Terminal, type TerminalLine } from "./Terminal";
@@ -14,13 +15,21 @@ const FLAVOR_EVERY_MS = 2_800;
 const TOKEN_WAIT_MS = 10_000;
 const ID_RE = /^[23456789abcdefghijkmnpqrstuvwxyz]{8}$/;
 
-/** Reads ?url=&tone=&from= (the result page's re-roast link). Needs a Suspense boundary. */
+const subscribeNoop = () => () => {};
+
+/**
+ * The form, pre-filled from ?url=&tone=&from= (the result page's re-roast link).
+ * The static page renders it empty; on the client the query string is read once
+ * and the form remounts with those values (no Suspense, so no duplicate form).
+ */
 export function RoastFormFromParams({ lang }: { lang: Lang }) {
-  const params = useSearchParams();
+  const search = useSyncExternalStore(subscribeNoop, () => window.location.search, () => "");
+  const params = new URLSearchParams(search);
   const tone = params.get("tone");
   const from = params.get("from");
   return (
     <RoastForm
+      key={search}
       lang={lang}
       initialUrl={params.get("url")?.slice(0, 2048) ?? ""}
       initialTone={(TONES as readonly string[]).includes(tone ?? "") ? (tone as Tone) : "spicy"}
@@ -127,7 +136,7 @@ export function RoastForm({
     try {
       const turnstileToken = TURNSTILE_SITE_KEY ? await waitForToken() : undefined;
       if (TURNSTILE_SITE_KEY && !turnstileToken) return fail("verification_failed");
-      const res = await fetch("/api/roast", {
+      const res = await fetch(withBase("/api/roast"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: value, lang, tone, turnstileToken, previousRoastId }),
@@ -191,13 +200,13 @@ export function RoastForm({
           </div>
         </div>
 
-        <fieldset disabled={running}>
+        <fieldset disabled={running} className="min-w-0">
           <legend className="mb-2 text-sm text-muted">{m.form.toneLegend}</legend>
           <div className="flex flex-wrap gap-2">
             {TONES.map((value, i) => (
               <label
                 key={value}
-                className="flex cursor-pointer items-center gap-2 border border-line px-3 py-2 has-checked:border-amber has-checked:bg-amber/10 has-focus-visible:outline-2 has-focus-visible:outline-amber"
+                className="flex max-w-full cursor-pointer flex-wrap items-center gap-x-2 border border-line px-3 py-2 has-checked:border-amber has-checked:bg-amber/10 has-focus-visible:outline-2 has-focus-visible:outline-amber"
               >
                 <input
                   type="radio"

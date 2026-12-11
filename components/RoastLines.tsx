@@ -55,7 +55,7 @@ export function RoastLines({ lines, evidenceLabel }: { lines: RoastLineView[]; e
         const typing = progress !== null && i === progress.line;
         const visible = typing ? l.line.slice(0, progress.chars) : l.line;
         return (
-          <li key={i} className={hidden ? "invisible" : undefined} aria-hidden={hidden || undefined}>
+          <li key={i} data-roast-line className={hidden ? "invisible" : undefined} aria-hidden={hidden || undefined}>
             <p className="flex items-center gap-2 text-sm text-amber">
               <AreaIcon area={l.area} className="size-4" />
               {l.areaLabel}

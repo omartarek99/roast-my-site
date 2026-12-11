@@ -2,8 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { t } from "@/lib/i18n/messages";
 import type { Lang } from "@/lib/roast/schema";
 import { heatLevel } from "@/lib/scoring";
-import { Suspense } from "react";
-import { RoastForm, RoastFormFromParams } from "./RoastForm";
+import { RoastFormFromParams } from "./RoastForm";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { HEAT_TEXT } from "./HeatMeter";
 
@@ -17,10 +16,7 @@ export function HomePage({ lang }: { lang: Lang }) {
           <h1 className="glow-amber max-w-3xl text-4xl font-bold leading-tight sm:text-6xl">{m.hero.title}</h1>
           <p className="mt-5 max-w-2xl text-lg text-text/90">{m.hero.lead}</p>
           <div className="mt-10 max-w-3xl">
-            {/* The static page renders the plain form; re-roast links fill it in from the query string. */}
-            <Suspense fallback={<RoastForm lang={lang} />}>
-              <RoastFormFromParams lang={lang} />
-            </Suspense>
+            <RoastFormFromParams lang={lang} />
           </div>
         </section>
 

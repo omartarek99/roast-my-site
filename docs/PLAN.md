@@ -102,6 +102,8 @@ docs/PLAN.md, docs/PRIVACY.md, README.md, LAUNCH.md, .env.example, .github/workf
 | M5 | Upstash limits + cache, Turnstile, cost logging, Blob + cleanup cron, privacy page | Acceptance tests 3–4 |
 | M6 | a11y, RTL, 200% zoom, Lighthouse ≥ 95, Playwright E2E, CI, README, LAUNCH.md, deploy | All 8 acceptance tests; Vercel URL |
 
+M6 status: done except the deploy, which needs the production keys in Vercel. Acceptance tests 1–4 and 7 run in Playwright against `dev:fake`; 6 is covered up to the lead in admin (email sending is unit-tested; live Resend needs a key); 5 (real WhatsApp/X previews) and the live parts of 1–2 (real Claude output) need the deployed site; 8 is `npm run check:secrets` plus CI. Hall of Flame page (optional) not built; the opt-in is stored.
+
 ## 8. Risks and open questions
 
 1. **PSI is slow.** Mobile PSI runs often take 15–40 s by themselves, which clashes with "~20 s" and "under 30 s". The roast needs PSI's screenshot, so Claude can't start before PSI. Proposal: start PSI first, run HTML checks alongside it, wait for PSI up to ~25 s; if it's late, roast with HTML checks only (`speedUnknown`) and make no second call. Cache hits are instant. Will measure real timings in M1 and report before M2.
