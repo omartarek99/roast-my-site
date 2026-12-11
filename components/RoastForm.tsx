@@ -2,20 +2,50 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Flame } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { t } from "@/lib/i18n/messages";
 import { TONES, type Lang, type Tone } from "@/lib/roast/schema";
 import { parseEvents, type RoastEvent } from "@/lib/sse";
 import { Terminal, type TerminalLine } from "./Terminal";
+import { Turnstile, TURNSTILE_SITE_KEY, type TurnstileHandle } from "./Turnstile";
 
 const STILL_COOKING_MS = 30_000;
 const FLAVOR_EVERY_MS = 2_800;
+const TOKEN_WAIT_MS = 10_000;
+const ID_RE = /^[23456789abcdefghijkmnpqrstuvwxyz]{8}$/;
 
-export function RoastForm({ lang }: { lang: Lang }) {
+/** Reads ?url=&tone=&from= (the result page's re-roast link). Needs a Suspense boundary. */
+export function RoastFormFromParams({ lang }: { lang: Lang }) {
+  const params = useSearchParams();
+  const tone = params.get("tone");
+  const from = params.get("from");
+  return (
+    <RoastForm
+      lang={lang}
+      initialUrl={params.get("url")?.slice(0, 2048) ?? ""}
+      initialTone={(TONES as readonly string[]).includes(tone ?? "") ? (tone as Tone) : "spicy"}
+      previousRoastId={from && ID_RE.test(from) ? from : undefined}
+    />
+  );
+}
+
+export function RoastForm({
+  lang,
+  initialUrl = "",
+  initialTone = "spicy",
+  previousRoastId,
+}: {
+  lang: Lang;
+  initialUrl?: string;
+  initialTone?: Tone;
+  previousRoastId?: string;
+}) {
   const m = t(lang);
   const router = useRouter();
-  const [url, setUrl] = useState("");
-  const [tone, setTone] = useState<Tone>("spicy");
+  const [url, setUrl] = useState(initialUrl);
+  const [tone, setTone] = useState<Tone>(initialTone);
+  const turnstile = useRef<TurnstileHandle>(null);
+  const token = useRef<string | null>(null);
   const [phase, setPhase] = useState<"idle" | "running" | "error" | "done">("idle");
   const [lines, setLines] = useState<TerminalLine[]>([]);
   const [stillCooking, setStillCooking] = useState(false);
@@ -49,12 +79,24 @@ export function RoastForm({ lang }: { lang: Lang }) {
     }
   }
 
-  function fail(code: string) {
+  function fail(code: string, retryAfterSec?: number) {
     clearTimers();
-    const msg = m.errors[code] ?? m.errors.internal;
+    // Each Turnstile token works once; get a fresh one for the next attempt.
+    turnstile.current?.reset();
+    const minutes = String(Math.max(1, Math.ceil((retryAfterSec ?? 3600) / 60)));
+    const msg = (m.errors[code] ?? m.errors.internal).replace("{n}", minutes);
     setError(msg);
     push(msg, "error");
     setPhase("error");
+  }
+
+  /** The widget usually finishes in the background before the visitor clicks; wait briefly if not. */
+  async function waitForToken(): Promise<string | null> {
+    const start = Date.now();
+    while (!token.current && Date.now() - start < TOKEN_WAIT_MS) await new Promise((r) => setTimeout(r, 200));
+    const value = token.current;
+    token.current = null;
+    return value;
   }
 
   async function onSubmit(ev: FormEvent) {
@@ -83,14 +125,16 @@ export function RoastForm({ lang }: { lang: Lang }) {
     );
 
     try {
+      const turnstileToken = TURNSTILE_SITE_KEY ? await waitForToken() : undefined;
+      if (TURNSTILE_SITE_KEY && !turnstileToken) return fail("verification_failed");
       const res = await fetch("/api/roast", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: value, lang, tone }),
+        body: JSON.stringify({ url: value, lang, tone, turnstileToken, previousRoastId }),
       });
       if (!res.ok || !res.body) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        return fail(body.error ?? "internal");
+        const body = (await res.json().catch(() => ({}))) as { error?: string; retryAfterSec?: number };
+        return fail(body.error ?? "internal", body.retryAfterSec);
       }
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
@@ -188,6 +232,8 @@ export function RoastForm({ lang }: { lang: Lang }) {
             {m.form.langNote}
           </p>
         </div>
+        {previousRoastId && <p className="border-s-2 border-amber ps-3 text-sm text-amber">{m.result.reroastNote}</p>}
+        <Turnstile ref={turnstile} lang={lang} action="roast" onToken={(v) => (token.current = v)} />
         {error && phase !== "error" && (
           <p role="alert" className="text-amber">
             {error}

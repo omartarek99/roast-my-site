@@ -15,6 +15,10 @@ export const instant = false;
 
 const LIMIT = 1000;
 
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+}
+
 export default async function AdminPage() {
   // Session expiry compares against the current time, so this must render per request.
   await connection();
@@ -29,7 +33,10 @@ export default async function AdminPage() {
     );
   }
 
-  const leads = await (await getStore()).listLeads(LIMIT);
+  const store = await getStore();
+  const leads = await store.listLeads(LIMIT);
+  const [day, month] = await Promise.all([store.roastStats(daysAgo(1)), store.roastStats(daysAgo(30))]);
+  const usd = (n: number) => `$${n.toFixed(2)}`;
   const optedIn = leads.filter((l) => l.contactOptIn).length;
   const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Qatar" });
 
@@ -50,7 +57,22 @@ export default async function AdminPage() {
           </form>
         </div>
       </div>
-      <p className="mt-2 text-muted">
+      <dl className="mt-4 grid max-w-xl grid-cols-2 gap-4 border border-line p-4 text-sm">
+        <div>
+          <dt className="text-muted">Roasts, last 24 h</dt>
+          <dd className="text-lg font-bold">
+            {day.count} · {usd(day.costUsd)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted">Roasts, last 30 days</dt>
+          <dd className="text-lg font-bold">
+            {month.count} · {usd(month.costUsd)}
+            {month.count > 0 && <span className="ms-2 text-sm font-normal text-muted">{usd(month.costUsd / month.count)} each</span>}
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-4 text-muted">
         {leads.length} {leads.length === 1 ? "lead" : "leads"}
         {leads.length === LIMIT ? ` (newest ${LIMIT})` : ""}, {optedIn} agreed to be contacted. Contact only those marked Yes.
       </p>

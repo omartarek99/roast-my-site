@@ -1,16 +1,18 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { UNLOCK_COOKIE, unlockToken } from "@/lib/auth";
 import { sendLeadEmails } from "@/lib/email";
 import { parseLeadForm, type LeadError } from "@/lib/leads";
+import { clientIp, getLimits, ipKey } from "@/lib/limits";
 import { loadRoast } from "@/lib/roasts";
 import { BASE_PATH } from "@/lib/site";
 import { getStore, ID_RE } from "@/lib/store";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 export type LeadFormState =
   | { status: "idle" }
-  | { status: "error"; errors: (LeadError | "not_found" | "failed")[]; values: { email: string; whatsapp: string } }
+  | { status: "error"; errors: (LeadError | "not_found" | "failed" | "rate_limited" | "verification_failed")[]; values: { email: string; whatsapp: string } }
   | { status: "ok"; emailSent: boolean };
 
 export async function unlockFixes(roastId: string, _prev: LeadFormState, form: FormData): Promise<LeadFormState> {
@@ -18,8 +20,20 @@ export async function unlockFixes(roastId: string, _prev: LeadFormState, form: F
   const roast = ID_RE.test(roastId) ? await loadRoast(roastId) : null;
   if (!roast) return { status: "error", errors: ["not_found"], values };
 
+  const ip = clientIp(await headers());
+  const human = await verifyTurnstile(form.get("cf-turnstile-response")?.toString(), ip);
+  if (!human.ok) return { status: "error", errors: ["verification_failed"], values };
+
   const parsed = parseLeadForm(form, roast.id, roast.lang);
   if (!parsed.ok) return { status: "error", errors: parsed.errors, values };
+
+  // Limits valid submissions per IP, so the form can't be used to send fix-list emails to many addresses.
+  try {
+    if (!(await getLimits().lead.limit(ipKey(ip))).success) return { status: "error", errors: ["rate_limited"], values };
+  } catch (err) {
+    console.error(JSON.stringify({ event: "limits_unavailable", message: String(err) }));
+    return { status: "error", errors: ["failed"], values };
+  }
 
   let saved;
   try {

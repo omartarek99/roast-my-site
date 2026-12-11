@@ -46,6 +46,15 @@ function contract(name: string, make: () => Promise<{ store: RoastStore; cleanup
       expect(new Date(got!.createdAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
     });
 
+    it("sums roast count and cost since a time", async () => {
+      const before = await store.roastStats(new Date(Date.now() - 60_000));
+      await store.save({ ...roast, costUsd: 0.02 }, null);
+      const after = await store.roastStats(new Date(Date.now() - 60_000));
+      expect(after.count).toBe(before.count + 1);
+      expect(after.costUsd).toBeCloseTo(before.costUsd + 0.02, 6);
+      expect(await store.roastStats(new Date(Date.now() + 60_000))).toEqual({ count: 0, costUsd: 0 });
+    });
+
     it("returns null for unknown ids", async () => {
       expect(await store.get("zzzzzzzz")).toBeNull();
     });

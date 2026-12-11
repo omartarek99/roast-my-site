@@ -1,7 +1,8 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { ADMIN_COOKIE, ADMIN_SESSION_MS, adminToken, checkAdminPassword } from "@/lib/auth";
+import { clientIp, getLimits, ipKey } from "@/lib/limits";
 import { BASE_PATH } from "@/lib/site";
 
 export type LoginState = { error: string | null };
@@ -15,8 +16,14 @@ const cookieOptions = {
 
 export async function login(_prev: LoginState, form: FormData): Promise<LoginState> {
   if (!process.env.ADMIN_PASSWORD) return { error: "Admin is disabled: ADMIN_PASSWORD is not set." };
+  try {
+    const gate = await getLimits().adminLogin.limit(ipKey(clientIp(await headers())));
+    if (!gate.success) return { error: "Too many attempts. Try again in 15 minutes." };
+  } catch {
+    return { error: "Sign-in is unavailable: the rate limiter isn't configured." };
+  }
   if (!checkAdminPassword(String(form.get("password") ?? ""))) {
-    // Slow down guessing; per-IP limits arrive with Upstash in M5.
+    // Slows guessing further on top of the per-IP limit above.
     await new Promise((r) => setTimeout(r, 800));
     console.warn(JSON.stringify({ event: "admin_login_failed" }));
     return { error: "Wrong password." };

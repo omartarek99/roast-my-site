@@ -60,6 +60,9 @@ export interface Messages {
     shareWhatsApp: string;
     downloadCard: string;
     roastAnother: string;
+    reroast: string;
+    reroastNote: string;
+    screenshotExpired: string;
     roastedOn: (date: string) => string;
     toneLabel: Record<Tone, string>;
     shareText: (domain: string, score: number) => string;
@@ -76,7 +79,7 @@ export interface Messages {
     privacy: string;
     unlocked: string;
     emailSent: string;
-    errors: Record<"need_contact" | "bad_email" | "bad_whatsapp" | "not_found" | "failed", string>;
+    errors: Record<"need_contact" | "bad_email" | "bad_whatsapp" | "not_found" | "failed" | "rate_limited" | "verification_failed", string>;
   };
   emails: {
     fixPlanSubject: (domain: string) => string;
@@ -146,6 +149,11 @@ const en: Messages = {
     tryAgain: "Try again",
   },
   errors: {
+    rate_hour: "You've roasted 3 sites in the last hour. Try again in about {n} minutes.",
+    rate_day: "You've reached today's limit of 10 roasts. Come back tomorrow.",
+    daily_cap: "We've roasted as many sites as we can for today. Please try again tomorrow.",
+    verification_failed: "We couldn't confirm you're a person. Reload the page and try again.",
+    unavailable: "Roasting is paused right now. Please try again later.",
     invalid_url: "That doesn't look like a website address.",
     unsupported_protocol: "Only http and https websites can be roasted.",
     credentials_in_url: "Remove the username or password from the address.",
@@ -259,6 +267,9 @@ const en: Messages = {
     shareWhatsApp: "Share on WhatsApp",
     downloadCard: "Download share card",
     roastAnother: "Roast another site",
+    reroast: "Re-roast after fixing",
+    reroastNote: "Re-roast: we'll test the site again from scratch and link it to the earlier roast.",
+    screenshotExpired: "Screenshots are deleted after 30 days.",
     roastedOn: (d) => `Roasted ${d}`,
     toneLabel: { mild: "Mild", spicy: "Spicy", brutal: "Brutal" },
     shareText: (d, s) => `My website ${d} just got roasted: ${s}/100. Get yours roasted:`,
@@ -281,6 +292,8 @@ const en: Messages = {
       bad_whatsapp: "Enter the WhatsApp number with its country code, digits only.",
       not_found: "This roast no longer exists.",
       failed: "Something went wrong saving that. Please try again.",
+      rate_limited: "Too many attempts. Please try again in an hour.",
+      verification_failed: "We couldn't confirm you're a person. Reload the page and try again.",
     },
   },
   emails: {
@@ -344,6 +357,11 @@ const ar: Messages = {
     tryAgain: "حاول مرة أخرى",
   },
   errors: {
+    rate_hour: "حمّصت 3 مواقع خلال الساعة الأخيرة. حاول مرة أخرى بعد {n} دقيقة تقريباً.",
+    rate_day: "وصلت إلى حد اليوم وهو 10 تحميصات. عُد غداً.",
+    daily_cap: "حمّصنا أكبر عدد ممكن من المواقع اليوم. حاول مرة أخرى غداً.",
+    verification_failed: "لم نتمكن من التأكد أنك شخص حقيقي. أعد تحميل الصفحة وحاول مرة أخرى.",
+    unavailable: "التحميص متوقف مؤقتاً. حاول مرة أخرى لاحقاً.",
     invalid_url: "هذا لا يبدو رابط موقع.",
     unsupported_protocol: "نحمّص فقط المواقع التي تبدأ بـ http أو https.",
     credentials_in_url: "احذف اسم المستخدم أو كلمة المرور من الرابط.",
@@ -450,6 +468,9 @@ const ar: Messages = {
     shareWhatsApp: "شارك على واتساب",
     downloadCard: "تنزيل بطاقة المشاركة",
     roastAnother: "حمّص موقعاً آخر",
+    reroast: "أعد التحميص بعد الإصلاح",
+    reroastNote: "إعادة تحميص: سنفحص الموقع من جديد ونربطه بالتحميص السابق.",
+    screenshotExpired: "تُحذف لقطات الشاشة بعد 30 يوماً.",
     roastedOn: (d) => `حُمّص في ${d}`,
     toneLabel: { mild: "خفيف", spicy: "حار", brutal: "ناري" },
     shareText: (d, s) => `موقعي ${d} انحمص للتو: ${s}/100. حمّص موقعك:`,
@@ -472,6 +493,8 @@ const ar: Messages = {
       bad_whatsapp: "أدخل رقم واتساب مع رمز الدولة، أرقاماً فقط.",
       not_found: "هذا التحميص لم يعد موجوداً.",
       failed: "حدث خطأ أثناء الحفظ. حاول مرة أخرى.",
+      rate_limited: "محاولات كثيرة. حاول مرة أخرى بعد ساعة.",
+      verification_failed: "لم نتمكن من التأكد أنك شخص حقيقي. أعد تحميل الصفحة وحاول مرة أخرى.",
     },
   },
   emails: {

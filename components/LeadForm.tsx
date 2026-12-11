@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId, useRef } from "react";
 import { Lock } from "lucide-react";
 import type { LeadFormState } from "@/app/(en)/r/[id]/actions";
 import type { Messages } from "@/lib/i18n/messages";
+import { Turnstile, type TurnstileHandle } from "./Turnstile";
 
 type Action = (prev: LeadFormState, form: FormData) => Promise<LeadFormState>;
 
@@ -11,9 +12,28 @@ type Action = (prev: LeadFormState, form: FormData) => Promise<LeadFormState>;
  * Stays mounted in the same place after unlocking, so its success message survives the
  * server re-render that reveals the full list.
  */
-export function LeadForm({ action, m, lockedTitle, lockedBody, unlocked }: { action: Action; m: Messages["lead"]; lockedTitle: string; lockedBody: string; unlocked: boolean }) {
+export function LeadForm({
+  action,
+  m,
+  lang,
+  lockedTitle,
+  lockedBody,
+  unlocked,
+}: {
+  action: Action;
+  m: Messages["lead"];
+  lang: string;
+  lockedTitle: string;
+  lockedBody: string;
+  unlocked: boolean;
+}) {
   const [state, formAction, pending] = useActionState(action, { status: "idle" });
   const id = useId();
+  const turnstile = useRef<TurnstileHandle>(null);
+  // A Turnstile token works once: get a new one after every failed attempt.
+  useEffect(() => {
+    if (state.status === "error") turnstile.current?.reset();
+  }, [state]);
   if (state.status === "ok") {
     return (
       <p role="status" className="mt-4 border-s-2 border-green ps-3 text-green">
@@ -96,6 +116,10 @@ export function LeadForm({ action, m, lockedTitle, lockedBody, unlocked }: { act
           <input type="checkbox" name="hallOfFlameOptIn" className="mt-1 size-4 accent-amber" />
           <span>{m.hallOptIn}</span>
         </label>
+      </div>
+
+      <div className="mt-3">
+        <Turnstile ref={turnstile} lang={lang} action="unlock" />
       </div>
 
       <div role="alert" className="mt-3 text-sm text-inferno">

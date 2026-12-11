@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, sum } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { newId, type LeadInput, type LeadRow, type NewRoast, type RoastStore, type Screenshot, type ScreenshotStore, type StoredRoast } from "../store";
@@ -68,6 +68,15 @@ export class DbStore implements RoastStore {
       .values({ id: newId(), ...lead })
       .returning({ id: l.id, createdAt: l.createdAt });
     return { id: row.id, createdAt: row.createdAt.toISOString(), duplicate: false };
+  }
+
+  async roastStats(since: Date) {
+    const r = schema.roasts;
+    const [row] = await this.db
+      .select({ count: count(), costUsd: sum(r.costUsd) })
+      .from(r)
+      .where(gte(r.createdAt, since));
+    return { count: Number(row?.count ?? 0), costUsd: Number(row?.costUsd ?? 0) };
   }
 
   async listLeads(limit: number): Promise<LeadRow[]> {

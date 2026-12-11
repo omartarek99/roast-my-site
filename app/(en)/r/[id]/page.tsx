@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
-import { Flame, MessageCircle, Send, Sparkles } from "lucide-react";
+import { connection } from "next/server";
+import { Flame, MessageCircle, RotateCcw, Send, Sparkles } from "lucide-react";
 import { AreaIcon } from "@/components/AreaIcon";
 import { HeatMeter } from "@/components/HeatMeter";
 import { LeadForm } from "@/components/LeadForm";
@@ -14,6 +15,7 @@ import { evidenceText } from "@/lib/i18n/evidence";
 import { t } from "@/lib/i18n/messages";
 import { loadRoast } from "@/lib/roasts";
 import { heatLevel } from "@/lib/scoring";
+import { screenshotExpired } from "@/lib/blob-shots";
 import { SITE_URL, VIZO, vizoWhatsAppUrl } from "@/lib/site";
 import { unlockFixes } from "./actions";
 
@@ -50,11 +52,15 @@ export default async function ResultPage({ params }: Props) {
   const m = t(r.lang);
   const byId = new Map(r.findings.map((f) => [f.id, f]));
   const shareUrl = `${SITE_URL}/r/${r.id}`;
+  await connection(); // per-request render: unlock cookie and screenshot expiry
   const unlocked = isUnlocked(r.id, (await cookies()).get(UNLOCK_COOKIE)?.value);
   const shownFixes = unlocked ? r.roast.fixes : r.roast.fixes.slice(0, FREE_FIXES);
   const lockedCount = r.roast.fixes.length - Math.min(FREE_FIXES, r.roast.fixes.length);
   const date = new Intl.DateTimeFormat(r.lang === "ar" ? "ar-QA" : "en-GB", { dateStyle: "medium" }).format(new Date(r.createdAt));
   const vizoWa = vizoWhatsAppUrl(r.lang, r.url, r.score);
+  // Screenshots expire with the Blob TTL; don't render a broken image after that.
+  const shotExpired = screenshotExpired(r.createdAt);
+  const reroastHref = `${r.lang === "ar" ? "/ar" : "/"}?${new URLSearchParams({ url: r.url, tone: r.tone, from: r.id })}`;
 
   const lines = r.roast.roasts.map((line) => {
     const f = byId.get(line.findingId);
@@ -88,7 +94,7 @@ export default async function ResultPage({ params }: Props) {
 
         <section aria-labelledby="roast-title" className="mt-12 grid gap-8 md:grid-cols-[minmax(0,280px)_1fr]">
           <div>
-            {r.hasScreenshot ? (
+            {r.hasScreenshot && !shotExpired ? (
               // eslint-disable-next-line @next/next/no-img-element -- stored JPEG served as-is; next/image adds nothing here
               <img
                 src={`/r/${r.id}/screenshot`}
@@ -99,7 +105,9 @@ export default async function ResultPage({ params }: Props) {
                 className="w-full border border-line"
               />
             ) : (
-              <p className="border border-dashed border-line p-4 text-sm text-muted">{m.result.noScreenshot}</p>
+              <p className="border border-dashed border-line p-4 text-sm text-muted">
+                {r.hasScreenshot ? m.result.screenshotExpired : m.result.noScreenshot}
+              </p>
             )}
           </div>
           <div>
@@ -156,7 +164,7 @@ export default async function ResultPage({ params }: Props) {
             })}
           </ol>
           {lockedCount > 0 && (
-            <LeadForm action={unlockFixes.bind(null, r.id)} m={m.lead} lockedTitle={m.result.lockedTitle(lockedCount)}
+            <LeadForm action={unlockFixes.bind(null, r.id)} m={m.lead} lang={r.lang} lockedTitle={m.result.lockedTitle(lockedCount)}
               lockedBody={m.result.lockedBody}
               unlocked={unlocked} />
           )}
@@ -208,10 +216,14 @@ export default async function ResultPage({ params }: Props) {
           />
         </div>
 
-        <p className="mt-10">
+        <p className="mt-10 flex flex-wrap gap-3">
           <Link href={r.lang === "ar" ? "/ar" : "/"} className="inline-flex items-center gap-2 border border-line px-4 py-2 hover:border-amber hover:text-amber">
             <Flame aria-hidden className="size-4" />
             {m.result.roastAnother}
+          </Link>
+          <Link href={reroastHref} className="inline-flex items-center gap-2 border border-line px-4 py-2 hover:border-amber hover:text-amber">
+            <RotateCcw aria-hidden className="size-4" />
+            {m.result.reroast}
           </Link>
         </p>
       </main>

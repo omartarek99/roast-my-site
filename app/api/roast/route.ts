@@ -1,14 +1,20 @@
 /**
- * POST /api/roast  { url, lang, tone }  →  text/event-stream of RoastEvent.
- * M5 adds Turnstile, rate limits and the 24 h cache in front of this.
+ * POST /api/roast  { url, lang, tone, turnstileToken?, previousRoastId? }  →  text/event-stream of RoastEvent.
+ *
+ * In front of the stream (plain JSON errors): Turnstile, URL validation, the 24 h cache
+ * (hits are free and don't count against limits), then per-IP limits and the daily cap.
+ * A re-roast (previousRoastId) skips the cache and links to the earlier roast.
  */
 import { z } from "zod";
 import { AnalysisError, analyzeSite } from "@/lib/analyze";
+import { cacheKey, CACHE_TTL_SECONDS, checkRoastLimits, clientIp, getLimits, type Limits } from "@/lib/limits";
 import { generateRoast } from "@/lib/roast/claude";
 import { fakeRoastEnabled, generateFakeRoast } from "@/lib/roast/fake";
 import { LANGS, TONES } from "@/lib/roast/schema";
 import { encodeEvent, type RoastEvent } from "@/lib/sse";
-import { getStore } from "@/lib/store";
+import { getStore, ID_RE } from "@/lib/store";
+import { verifyTurnstile } from "@/lib/turnstile";
+import { normalizeUrl, UrlSafetyError } from "@/lib/url-safety";
 
 export const maxDuration = 60;
 
@@ -16,7 +22,15 @@ const Body = z.object({
   url: z.string().trim().min(1).max(2048),
   lang: z.enum(LANGS),
   tone: z.enum(TONES),
+  turnstileToken: z.string().max(2048).optional(),
+  previousRoastId: z.string().regex(ID_RE).optional(),
 });
+
+const SSE_HEADERS = {
+  "content-type": "text/event-stream; charset=utf-8",
+  "cache-control": "no-store, no-transform",
+  "x-accel-buffering": "no",
+};
 
 export async function POST(request: Request) {
   let body: z.infer<typeof Body>;
@@ -25,6 +39,52 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "bad_request" }, { status: 400 });
   }
+
+  const ip = clientIp(request.headers);
+  let limits: Limits;
+  try {
+    limits = getLimits();
+  } catch (err) {
+    console.error(JSON.stringify({ event: "limits_unavailable", message: String(err) }));
+    return Response.json({ error: "unavailable" }, { status: 503 });
+  }
+
+  const human = await verifyTurnstile(body.turnstileToken, ip);
+  if (!human.ok) {
+    console.warn(JSON.stringify({ event: "turnstile_failed", reason: human.reason }));
+    return Response.json({ error: "verification_failed" }, { status: 403 });
+  }
+
+  let normalized: string;
+  let domain: string;
+  try {
+    const n = normalizeUrl(body.url);
+    normalized = n.url.href;
+    domain = n.domain;
+  } catch (err) {
+    return Response.json({ error: err instanceof UrlSafetyError ? err.code : "invalid_url" }, { status: 400 });
+  }
+
+  const store = await getStore();
+  const key = cacheKey(normalized, body.lang, body.tone);
+  if (!body.previousRoastId) {
+    const cachedId = await limits.kv.get(key).catch(() => null);
+    if (cachedId && ID_RE.test(cachedId) && (await store.get(cachedId))) {
+      console.info(JSON.stringify({ event: "roast_cache_hit", domain }));
+      return new Response(encodeEvent({ type: "done", id: cachedId }), { headers: SSE_HEADERS });
+    }
+  }
+
+  const gate = await checkRoastLimits(limits, ip);
+  if (!gate.ok) {
+    console.info(JSON.stringify({ event: "roast_limited", code: gate.code }));
+    return Response.json(
+      { error: gate.code, retryAfterSec: gate.retryAfterSec },
+      { status: 429, headers: { "retry-after": String(gate.retryAfterSec) } },
+    );
+  }
+
+  const previous = body.previousRoastId ? await store.get(body.previousRoastId) : null;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -61,7 +121,7 @@ export async function POST(request: Request) {
         send({ type: "step", step: "roast", status: "done" });
 
         send({ type: "step", step: "save", status: "start" });
-        const saved = await (await getStore()).save(
+        const saved = await store.save(
           {
             url: analysis.finalUrl,
             domain: analysis.domain,
@@ -75,10 +135,11 @@ export async function POST(request: Request) {
             model: result.model,
             costUsd: result.costUsd,
             durationMs: Date.now() - t0,
-            previousRoastId: null,
+            previousRoastId: previous && previous.domain === analysis.domain ? previous.id : null,
           },
           input.screenshot,
         );
+        await limits.kv.set(key, saved.id, CACHE_TTL_SECONDS).catch(() => undefined);
         send({ type: "step", step: "save", status: "done" });
         send({ type: "done", id: saved.id });
       } catch (e) {
@@ -94,11 +155,5 @@ export async function POST(request: Request) {
     },
   });
 
-  return new Response(stream, {
-    headers: {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "no-store, no-transform",
-      "x-accel-buffering": "no",
-    },
-  });
+  return new Response(stream, { headers: SSE_HEADERS });
 }

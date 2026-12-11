@@ -14,13 +14,17 @@
     "roast": "tsx scripts/roast.ts",
     "dev:fake": "node scripts/dev-fake.mjs",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "privacy:md": "tsx scripts/privacy-md.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "@neondatabase/serverless": "^1.2.2",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
+    "@vercel/blob": "^2.9.0",
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "ipaddr.js": "^2.5.0",

@@ -5,7 +5,7 @@
  * Never stores page HTML or IP addresses: only compact findings, the roast text and leads.
  */
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Finding } from "./findings";
 import type { GroundedRoast } from "./roast/grounding";
@@ -61,6 +61,8 @@ export interface RoastStore {
   saveLead(lead: LeadInput): Promise<{ id: string; createdAt: string; duplicate: boolean }>;
   /** Newest first, joined with the roast's domain, URL and score. */
   listLeads(limit: number): Promise<LeadRow[]>;
+  /** Roast count and model spend since a time, for the admin cost view. */
+  roastStats(since: Date): Promise<{ count: number; costUsd: number }>;
 }
 
 /** Screenshot storage, separate from the database (Vercel Blob in M5). */
@@ -119,8 +121,11 @@ export function sameContact(a: Pick<LeadInput, "email" | "whatsapp">, b: Pick<Le
 
 export class FileStore implements RoastStore {
   private readonly shots: ScreenshotStore;
-  constructor(private readonly dir: string) {
-    this.shots = new FileScreenshotStore(path.join(dir, "shots"));
+  constructor(
+    private readonly dir: string,
+    shots?: ScreenshotStore,
+  ) {
+    this.shots = shots ?? new FileScreenshotStore(path.join(/*turbopackIgnore: true*/ dir, "shots"));
   }
 
   async save(data: NewRoast, screenshot: Screenshot | null) {
@@ -163,6 +168,25 @@ export class FileStore implements RoastStore {
     return { id: row.id, createdAt: row.createdAt, duplicate: false };
   }
 
+  async roastStats(since: Date) {
+    let count = 0;
+    let costUsd = 0;
+    let files: string[] = [];
+    try {
+      files = await readdir(path.join(/*turbopackIgnore: true*/ this.dir, "roasts"));
+    } catch {
+      return { count, costUsd };
+    }
+    for (const f of files) {
+      const r = await this.get(f.slice(0, -".json".length));
+      if (r && new Date(r.createdAt) >= since) {
+        count++;
+        costUsd += r.costUsd;
+      }
+    }
+    return { count, costUsd };
+  }
+
   async listLeads(limit: number) {
     const all = (await this.readLeads()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
     const rows: LeadRow[] = [];
@@ -175,18 +199,27 @@ export class FileStore implements RoastStore {
 }
 
 let store: RoastStore | null = null;
+
+async function screenshotStore(): Promise<ScreenshotStore> {
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const { BlobScreenshotStore } = await import("./blob-shots");
+    return new BlobScreenshotStore();
+  }
+  return process.env.NODE_ENV === "production"
+    ? new NoScreenshotStore()
+    : new FileScreenshotStore(path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "shots"));
+}
+
 export async function getStore(): Promise<RoastStore> {
   if (store) return store;
   if (process.env.DATABASE_URL) {
     const { createNeonStore } = await import("./db/store");
-    const shots =
-      process.env.NODE_ENV === "production" ? new NoScreenshotStore() : new FileScreenshotStore(path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "shots"));
-    store = createNeonStore(process.env.DATABASE_URL, shots);
+    store = createNeonStore(process.env.DATABASE_URL, await screenshotStore());
     return store;
   }
   if (process.env.NODE_ENV === "production" && !process.env.ALLOW_FILE_STORE) {
     throw new Error("DATABASE_URL is not set: the file store is for local development only.");
   }
-  store = new FileStore(path.join(/*turbopackIgnore: true*/ process.cwd(), ".data"));
+  store = new FileStore(path.join(/*turbopackIgnore: true*/ process.cwd(), ".data"), await screenshotStore());
   return store;
 }
