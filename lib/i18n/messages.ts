@@ -64,6 +64,28 @@ export interface Messages {
     toneLabel: Record<Tone, string>;
     shareText: (domain: string, score: number) => string;
   };
+  lead: {
+    email: string;
+    whatsapp: string;
+    whatsappHint: string;
+    either: string;
+    contactOptIn: string;
+    hallOptIn: string;
+    submit: string;
+    submitting: string;
+    privacy: string;
+    unlocked: string;
+    emailSent: string;
+    errors: Record<"need_contact" | "bad_email" | "bad_whatsapp" | "not_found" | "failed", string>;
+  };
+  emails: {
+    fixPlanSubject: (domain: string) => string;
+    fixPlanIntro: (domain: string, score: number) => string;
+    viewOnline: string;
+    ctaLine: string;
+    whyYouGotThis: string;
+  };
+  vizoWhatsAppText: (url: string, score: number) => string;
   areas: Record<Area, string>;
 }
 
@@ -241,6 +263,34 @@ const en: Messages = {
     toneLabel: { mild: "Mild", spicy: "Spicy", brutal: "Brutal" },
     shareText: (d, s) => `My website ${d} just got roasted: ${s}/100. Get yours roasted:`,
   },
+  lead: {
+    email: "Email",
+    whatsapp: "WhatsApp number",
+    whatsappHint: "With country code, for example +974 5555 1234. Numbers with 8 digits and no code are treated as Qatari.",
+    either: "Fill in at least one.",
+    contactOptIn: "Vizo may contact me about fixing my website.",
+    hallOptIn: "Feature this roast in the public Hall of Flame.",
+    submit: "Unlock all fixes",
+    submitting: "Unlocking…",
+    privacy: "We use this to send you the fix list. We only contact you about Vizo's services if you tick the first box.",
+    unlocked: "Unlocked. Here is the full list.",
+    emailSent: "We also emailed you a copy.",
+    errors: {
+      need_contact: "Enter an email or a WhatsApp number.",
+      bad_email: "That email address doesn't look right.",
+      bad_whatsapp: "Enter the WhatsApp number with its country code, digits only.",
+      not_found: "This roast no longer exists.",
+      failed: "Something went wrong saving that. Please try again.",
+    },
+  },
+  emails: {
+    fixPlanSubject: (d) => `Your fix list for ${d}`,
+    fixPlanIntro: (d, s) => `${d} scored ${s}/100. Here is the full fix list, ordered by impact.`,
+    viewOnline: "See the full roast",
+    ctaLine: "Want Vizo to fix this for you? Reply to this email or message us on WhatsApp.",
+    whyYouGotThis: "You're getting this email because you asked for this fix list on Roast My Site.",
+  },
+  vizoWhatsAppText: (u, s) => `Hi Vizo, my website ${u} scored ${s}/100 on Roast My Site. I'd like to get it fixed.`,
   areas: { design: "Design", speed: "Speed", mobile: "Mobile", seo: "SEO", copy: "Copy", trust: "Trust", arabic: "Arabic" },
 };
 
@@ -404,6 +454,34 @@ const ar: Messages = {
     toneLabel: { mild: "خفيف", spicy: "حار", brutal: "ناري" },
     shareText: (d, s) => `موقعي ${d} انحمص للتو: ${s}/100. حمّص موقعك:`,
   },
+  lead: {
+    email: "البريد الإلكتروني",
+    whatsapp: "رقم واتساب",
+    whatsappHint: "مع رمز الدولة، مثل ‎+974 5555 1234. الأرقام المكونة من 8 خانات بدون رمز تُعتبر قطرية.",
+    either: "املأ حقلاً واحداً على الأقل.",
+    contactOptIn: "أوافق على أن تتواصل معي Vizo بخصوص إصلاح موقعي.",
+    hallOptIn: "اعرض هذا التحميص في قاعة اللهب العامة.",
+    submit: "افتح كل الإصلاحات",
+    submitting: "جارٍ الفتح…",
+    privacy: "نستخدم هذه البيانات لإرسال قائمة الإصلاحات فقط. لن نتواصل معك بخصوص خدمات Vizo إلا إذا اخترت المربع الأول.",
+    unlocked: "تم الفتح. هذه القائمة كاملة.",
+    emailSent: "أرسلنا لك نسخة على بريدك أيضاً.",
+    errors: {
+      need_contact: "أدخل بريداً إلكترونياً أو رقم واتساب.",
+      bad_email: "عنوان البريد غير صحيح.",
+      bad_whatsapp: "أدخل رقم واتساب مع رمز الدولة، أرقاماً فقط.",
+      not_found: "هذا التحميص لم يعد موجوداً.",
+      failed: "حدث خطأ أثناء الحفظ. حاول مرة أخرى.",
+    },
+  },
+  emails: {
+    fixPlanSubject: (d) => `قائمة إصلاحات ${d}`,
+    fixPlanIntro: (d, s) => `حصل ${d} على ${s}/100. هذه قائمة الإصلاحات كاملة، مرتبة حسب الأثر.`,
+    viewOnline: "شاهد التحميص كاملاً",
+    ctaLine: "تريد Vizo تصلحه لك؟ رد على هذه الرسالة أو راسلنا على واتساب.",
+    whyYouGotThis: "وصلتك هذه الرسالة لأنك طلبت قائمة الإصلاحات على موقع حمّص موقعي.",
+  },
+  vizoWhatsAppText: (u, s) => `مرحباً Vizo، موقعي ${u} حصل على ${s}/100 في حمّص موقعي. أريد إصلاحه.`,
   areas: { design: "التصميم", speed: "السرعة", mobile: "الجوال", seo: "السيو", copy: "المحتوى", trust: "الثقة", arabic: "العربية" },
 };
 

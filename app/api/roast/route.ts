@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         send({ type: "step", step: "roast", status: "done" });
 
         send({ type: "step", step: "save", status: "start" });
-        const saved = await getStore().save(
+        const saved = await (await getStore()).save(
           {
             url: analysis.finalUrl,
             domain: analysis.domain,
@@ -72,7 +72,6 @@ export async function POST(request: Request) {
             speedUnknown: analysis.score.speedUnknown,
             findings: analysis.findings.map(({ id, area, status, detail, params }) => ({ id, area, status, detail, params })),
             roast: result.roast,
-            hasScreenshot: false,
             model: result.model,
             costUsd: result.costUsd,
             durationMs: Date.now() - t0,

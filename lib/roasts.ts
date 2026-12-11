@@ -6,5 +6,5 @@ export async function loadRoast(id: string): Promise<StoredRoast | null> {
   "use cache";
   cacheLife("max");
   if (!ID_RE.test(id)) return null;
-  return getStore().get(id);
+  return (await getStore()).get(id);
 }

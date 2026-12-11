@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Flame, Lock, MessageCircle, Send, Sparkles } from "lucide-react";
+import { cookies } from "next/headers";
+import { Flame, MessageCircle, Send, Sparkles } from "lucide-react";
 import { AreaIcon } from "@/components/AreaIcon";
 import { HeatMeter } from "@/components/HeatMeter";
+import { LeadForm } from "@/components/LeadForm";
 import { RoastLines } from "@/components/RoastLines";
 import { ShareBar } from "@/components/ShareBar";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { isUnlocked, UNLOCK_COOKIE } from "@/lib/auth";
 import { evidenceText } from "@/lib/i18n/evidence";
 import { t } from "@/lib/i18n/messages";
 import { loadRoast } from "@/lib/roasts";
 import { heatLevel } from "@/lib/scoring";
-import { SITE_URL, VIZO } from "@/lib/site";
+import { SITE_URL, VIZO, vizoWhatsAppUrl } from "@/lib/site";
+import { unlockFixes } from "./actions";
 
 const FREE_FIXES = 3;
 
@@ -46,12 +50,11 @@ export default async function ResultPage({ params }: Props) {
   const m = t(r.lang);
   const byId = new Map(r.findings.map((f) => [f.id, f]));
   const shareUrl = `${SITE_URL}/r/${r.id}`;
-  const freeFixes = r.roast.fixes.slice(0, FREE_FIXES);
-  const lockedCount = r.roast.fixes.length - freeFixes.length;
+  const unlocked = isUnlocked(r.id, (await cookies()).get(UNLOCK_COOKIE)?.value);
+  const shownFixes = unlocked ? r.roast.fixes : r.roast.fixes.slice(0, FREE_FIXES);
+  const lockedCount = r.roast.fixes.length - Math.min(FREE_FIXES, r.roast.fixes.length);
   const date = new Intl.DateTimeFormat(r.lang === "ar" ? "ar-QA" : "en-GB", { dateStyle: "medium" }).format(new Date(r.createdAt));
-  const vizoText = r.lang === "ar"
-    ? `مرحباً Vizo، موقعي ${r.url} حصل على ${r.score}/100 في حمّص موقعي. أريد إصلاحه.`
-    : `Hi Vizo, my website ${r.url} scored ${r.score}/100 on Roast My Site. I'd like to get it fixed.`;
+  const vizoWa = vizoWhatsAppUrl(r.lang, r.url, r.score);
 
   const lines = r.roast.roasts.map((line) => {
     const f = byId.get(line.findingId);
@@ -126,7 +129,7 @@ export default async function ResultPage({ params }: Props) {
           </h2>
           <p className="mt-1 text-muted">{m.result.fixesLead}</p>
           <ol className="mt-6 space-y-4">
-            {freeFixes.map((fix, i) => {
+            {shownFixes.map((fix, i) => {
               const area = byId.get(fix.findingIds[0])?.area;
               return (
                 <li key={i} className="border border-line bg-ink-2 p-5">
@@ -153,26 +156,22 @@ export default async function ResultPage({ params }: Props) {
             })}
           </ol>
           {lockedCount > 0 && (
-            <div className="mt-4 border border-dashed border-amber/60 p-5">
-              <p className="flex items-center gap-2 font-bold text-amber">
-                <Lock aria-hidden className="size-4" />
-                {m.result.lockedTitle(lockedCount)}
-              </p>
-              <p className="mt-1 text-text/85">{m.result.lockedBody}</p>
-            </div>
+            <LeadForm action={unlockFixes.bind(null, r.id)} m={m.lead} lockedTitle={m.result.lockedTitle(lockedCount)}
+              lockedBody={m.result.lockedBody}
+              unlocked={unlocked} />
           )}
         </section>
 
-        {(VIZO.whatsapp || VIZO.briefUrl) && (
+        {(vizoWa || VIZO.briefUrl) && (
           <section aria-labelledby="cta-title" className="mt-14 border border-amber bg-amber/5 p-6 shadow-[0_0_40px_-16px_rgb(255_176_0/0.6)]">
             <h2 id="cta-title" className="glow-amber text-2xl font-bold">
               {m.result.ctaTitle}
             </h2>
             <p className="mt-2 max-w-2xl">{m.result.ctaBody}</p>
             <div className="mt-5 flex flex-wrap gap-3">
-              {VIZO.whatsapp && (
+              {vizoWa && (
                 <a
-                  href={`https://wa.me/${VIZO.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(vizoText)}`}
+                  href={vizoWa}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 bg-amber px-5 py-3 font-bold text-ink hover:bg-[#ffc43d]"
